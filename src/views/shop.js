@@ -164,6 +164,61 @@ function shell({ heading, main }) {
       .price { margin: auto 0 0; padding-top: 16px; font-weight: 700; }
       .stock { margin-top: 4px; }
 
+      /* Real Book Search Section (inherits existing background) */
+      .real-search-section {
+        border-top: 1px solid var(--line);
+        padding: 32px 0 24px;
+      }
+
+      .real-search-section h2 {
+        margin: 0;
+        font-family: Palatino, "Palatino Linotype", Georgia, serif;
+        font-weight: 500;
+        font-size: 2rem;
+        letter-spacing: -0.03em;
+      }
+
+      .real-search-bar {
+        display: flex;
+        gap: 8px;
+        max-width: 38rem;
+        margin: 16px 0 8px;
+      }
+
+      .real-search-status {
+        margin: 8px 0 0;
+        font-size: 0.9rem;
+        color: var(--mute);
+      }
+
+      .cover-wrap {
+        width: 100%;
+        height: 220px;
+        margin-bottom: 12px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .cover-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .no-cover {
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--mute);
+        text-align: center;
+        padding: 8px;
+      }
+
       .copy { padding: 12px 0 64px; max-width: 40rem; }
       .copy p { margin: 10px 0 0; }
       .back { display: inline-block; margin-bottom: 18px; }
@@ -179,7 +234,7 @@ function shell({ heading, main }) {
 
       @media (max-width: 640px) {
         .bar { align-items: flex-start; flex-direction: column; gap: 8px; }
-        .search { flex-direction: column; }
+        .search, .real-search-bar { flex-direction: column; }
       }
     </style>
   </head>
@@ -199,6 +254,84 @@ function shell({ heading, main }) {
         <p>Used copies from the shop catalog. The staff desk is the same shelf.</p>
       </footer>
     </div>
+    <script>
+      (function () {
+        const form = document.getElementById("real-book-form");
+        const input = document.getElementById("real-book-q");
+        const status = document.getElementById("real-book-status");
+        const results = document.getElementById("real-book-results");
+        if (!form || !input || !results) return;
+
+        form.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          const query = input.value.trim();
+          if (!query) return;
+
+          status.textContent = "Searching Open Library for \\"" + query + "\\"...";
+          results.innerHTML = "";
+
+          try {
+            const res = await fetch(
+              "https://openlibrary.org/search.json?q=" + encodeURIComponent(query) + "&limit=12"
+            );
+            if (!res.ok) throw new Error("Request failed");
+            const data = await res.json();
+            const books = Array.isArray(data.docs) ? data.docs : [];
+
+            if (books.length === 0) {
+              status.textContent = "No books found matching \\"" + query + "\\".";
+              return;
+            }
+
+            status.textContent = "Showing " + books.length + " results for \\"" + query + "\\"";
+
+            books.forEach(function (book) {
+              const cardEl = document.createElement("article");
+              cardEl.className = "card";
+
+              const coverBox = document.createElement("div");
+              coverBox.className = "cover-wrap";
+
+              if (book.cover_i) {
+                const img = document.createElement("img");
+                img.src = "https://covers.openlibrary.org/b/id/" + book.cover_i + "-M.jpg";
+                img.alt = book.title || "Book cover";
+                img.loading = "lazy";
+                coverBox.appendChild(img);
+              } else {
+                const placeholder = document.createElement("span");
+                placeholder.className = "no-cover";
+                placeholder.textContent = "No Cover Available";
+                coverBox.appendChild(placeholder);
+              }
+
+              const kicker = document.createElement("p");
+              kicker.className = "kicker";
+              kicker.textContent = book.first_publish_year
+                ? "First published " + book.first_publish_year
+                : "Open Library";
+
+              const title = document.createElement("h2");
+              title.textContent = book.title || "Untitled";
+
+              const author = document.createElement("p");
+              author.className = "by";
+              author.textContent = Array.isArray(book.author_name)
+                ? book.author_name.join(", ")
+                : "Unknown Author";
+
+              cardEl.appendChild(coverBox);
+              cardEl.appendChild(kicker);
+              cardEl.appendChild(title);
+              cardEl.appendChild(author);
+              results.appendChild(cardEl);
+            });
+          } catch (err) {
+            status.textContent = "Could not load books right now. Please try again.";
+          }
+        });
+      })();
+    </script>
   </body>
 </html>`;
 }
@@ -219,6 +352,19 @@ export function renderShopHome(featured, count) {
       </section>
       <section class="grid" aria-label="On the table">
         ${featured.map(card).join("")}
+      </section>
+      <section class="real-search-section" aria-label="Search real books">
+        <h2>Explore More Books</h2>
+        <p class="lede">Search any title, author, or ISBN across Open Library with cover previews.</p>
+        <form id="real-book-form">
+          <label class="kicker" for="real-book-q">Search Open Library</label>
+          <div class="real-search-bar">
+            <input id="real-book-q" placeholder="e.g. Octavia Butler, Dune, 9780441172719" maxlength="100" required />
+            <button type="submit">Find Covers</button>
+          </div>
+        </form>
+        <p id="real-book-status" class="real-search-status" aria-live="polite"></p>
+        <div id="real-book-results" class="grid"></div>
       </section>`,
   });
 }
